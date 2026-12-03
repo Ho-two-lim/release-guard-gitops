@@ -1,0 +1,21 @@
+# 운영체제, 편집기
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# 환경 설정과 인증 정보
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig*
+*.tfstate
+*.tfstate.*
+.terraform/
+
+# 로그, 임시 파일
+*.log
+tmp/
