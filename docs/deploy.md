@@ -1,0 +1,62 @@
+# ROSA 배포와 검증
+
+Argo CD는 `release-guard-gitops`의 `main`에 있는 `deploy/rosa`를 읽어 `team4`에 배포합니다. GitHub Actions는 이미지와 설정을 GitOps 저장소에 반영합니다. `release-state.yaml`의 `sourceCommit`은 마지막 정상 반영 릴리스의 소스 커밋입니다. `fixture`는 테스트 이미지 반영 여부를 나타냅니다. 두 값은 Release에서 갱신하는 메타데이터입니다.
+
+## 이미지 선택과 검증 상태
+
+| 대상 | 고정 기준 | 검증 상태 |
+| --- | --- | --- |
+| Frontend, Backend | GHCR의 Release Digest | 초기 Digest는 자리표시자입니다. 첫 배포 전에 실제 Digest로 교체합니다. |
+| PostgreSQL 16 | SCL CentOS Stream 9 이미지 Digest | 확정 명세에 구 testbed의 ROSA Arbitrary UID 호환 확인이 기록되어 있습니다. 현재 매니페스트의 실행은 UNVERIFIED입니다. |
+| PostgREST | 구 testbed의 ROSA 동작 확인 이미지 Digest | 태그는 미확인입니다. 현재 매니페스트의 실행은 UNVERIFIED입니다. |
+| Gatus | 계획서의 v5.25.0 Digest | 현재 매니페스트의 실행은 UNVERIFIED입니다. |
+
+Frontend와 PostgREST는 각각 2개 복제본을 순차 교체합니다. 단일 Backend와 Gatus는 중복 처리를 막기 위해 기존 Pod를 종료한 뒤 새 Pod를 시작합니다. PostgreSQL은 1Gi PVC를 쓰는 단일 StatefulSet이며 교체 중 접속이 끊깁니다.
+
+## 서비스 계약과 운영 가정
+
+- Backend는 8080의 `/healthz`를 Readiness로 사용합니다. 실제 Backend의 상태 확인 경로와 DB·PostgREST 접속 주소 등 설정 계약은 미확정입니다.
+- Frontend는 8080의 `/`를 제공하며 내부 API 호출을 프록시한다고 가정합니다. PostgREST는 3000에서 수신하며 `public` 스키마와 `web_anon` 역할을 가정합니다. 관리 포트 3001의 `/ready`를 Readiness로 사용하며 해당 포트는 Service에 포함하지 않습니다. 고정 이미지의 `PGRST_ADMIN_SERVER_PORT` 및 `/ready` 지원은 UNVERIFIED입니다.
+- NetworkPolicy는 Ingress 기준으로 같은 네임스페이스의 지정 컴포넌트와 `policy-group.network.openshift.io/ingress: ""` 레이블이 붙은 네임스페이스의 Router가 Frontend에 접근하도록 허용합니다. 외부 연계 및 DNS 목적지가 확정되면 Egress 계약도 검토합니다.
+
+## 데이터베이스 마이그레이션과 설정 갱신
+
+v2 Release는 `database/migrations/NNNN_이름.sql`을 GitOps의 `components/database/config/`로 복사합니다. SQL 파일을 추가할 때 `components/database/kustomization.yaml`의 ConfigMap 생성기 `files`에도 경로를 추가합니다. Gatus 설정은 `components/monitoring/config/config.yaml`에 복사합니다. ConfigMap 해시가 바뀌면 해당 워크로드가 교체되며, DB 설정을 바꾸면 PostgreSQL Pod가 재시작됩니다. StatefulSet 삭제와 축소 시 PVC를 보존합니다.
+
+- `0001_이름.sql`은 빈 DB에 필요한 역할과 스키마의 기준선입니다. 객체 소유자를 지정하고 앱 사용자에게 접근 권한을 `GRANT`로 부여합니다. 적용할 SQL이 아직 없는 경우 설정 디렉터리의 `README.txt`만 유지합니다.
+- `0002_`부터 번호를 건너뛰거나 중복하지 않고 증가시킵니다. 증분은 앞으로만 적용합니다. 이전 앱 버전이 계속 동작하도록 먼저 스키마를 확장하고(expand), 이전 앱으로 되돌릴 필요가 없을 때 제거하거나 제약을 강화합니다(contract).
+- 러너는 advisory lock을 잡은 뒤 번호순으로 실행합니다. SQL과 `public.schema_migrations` 기록은 파일마다 한 트랜잭션에서 커밋됩니다. 적용된 파일의 SHA256이 다르면 오류로 종료하므로 파일을 수정하는 대신 새 번호를 추가합니다. `CREATE INDEX CONCURRENTLY`처럼 트랜잭션 밖에서만 실행할 수 있는 구문, 트랜잭션 제어 구문, psql 메타 명령은 지원하지 않습니다.
+- 목표 동작은 마이그레이션 실패 시 DB가 기동하지 않고 컨테이너 로그에 원인이 남는 것입니다. 고정 이미지에서 훅 실행 순서, DB 계정 생성 시점과 실패 전달은 UNVERIFIED입니다. 로컬에서 `scripts/test-migrations.sh`로 실패 컨테이너의 종료 상태와 로그, SQL 수정 후 재시작 및 데이터 보존을 확인합니다. [PostgreSQL 이미지 시작 훅](https://github.com/sclorg/postgresql-container/blob/master/src/root/usr/bin/run-postgresql)
+
+## 정적 검증
+
+Python 3.12 환경에 `python3 -m pip install -r scripts/requirements.txt`로 정책 검사 의존성을 설치합니다. Linux에서는 `scripts/install-validation-tools.sh <bin-directory>`로 SHA256을 검증한 Kustomize v5.8.3, kubeconform v0.8.0, kube-linter v0.8.3을 설치하고 해당 디렉터리를 `PATH`에 추가합니다.
+
+`scripts/validate.sh`는 ROSA Overlay를 렌더링하고 Kubernetes 1.35.0 스키마 기준으로 검사합니다. Route, Application, AppProject는 자체 정책 검사에서 확인합니다. 워크로드 검사 목록은 `.kube-linter.yaml`에서 관리합니다.
+
+| 호출 | 자리표시자 Digest | Fixture |
+| --- | --- | --- |
+| `scripts/validate.sh` | 경고 | 거부 |
+| `scripts/validate.sh --strict` | 거부 | 거부 |
+| `scripts/validate.sh --allow-fixture` | 경고 | 허용 |
+| `scripts/validate.sh --strict --allow-fixture` | 거부 | 허용 |
+
+GitOps CI는 옵션 없이 검사합니다. v2의 Fixture 릴리스는 `release-fixture` 브랜치에서 `--strict --allow-fixture`를 사용합니다. 로컬 단위 테스트는 `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_*.py'`로 실행합니다.
+
+## 최초 동기화와 배포 확인
+
+1. Argo CD 인스턴스 확인 후 `argocd/`의 `metadata.namespace`를 실제 인스턴스에 맞게 변경합니다. 현재 값은 `team4`입니다. 인스턴스가 `team4` 밖에 있으면 AppProject는 제어 평면 네임스페이스에 둡니다. Application을 `team4`에 두려면 인스턴스에 해당 네임스페이스를 허용하고 AppProject의 `spec.sourceNamespaces`에 `team4`를 추가합니다. 대상 네임스페이스 `team4`의 존재, 기본 StorageClass, Argo CD의 비공개 Git 저장소 접근 권한을 확인합니다.
+2. Secret 등록, 기준선 및 증분 SQL 준비, Frontend 및 Backend 실사용 Digest 반영을 확인합니다. [Secret 이름과 키](secrets.md)
+3. 승인 후 AppProject와 Application을 등록하고 첫 Sync를 수동으로 실행합니다. Argo CD에서 대상 Git 커밋과 `Synced`, `Healthy`를 확인합니다.
+4. Frontend와 PostgREST의 Ready 복제본이 각각 2개인지 확인합니다. Backend, PostgreSQL, Gatus는 각각 1개입니다. PVC의 `Bound` 상태, HTTPS Route와 HTTP 리디렉션, 내부 연결, Gatus 대상 응답을 확인합니다. Router의 실제 유입 경로와 Ingress 네임스페이스 레이블이 Frontend NetworkPolicy와 맞는지 확인합니다.
+5. 최초 Sync 검증 후 승인받아 `application-autosync.patch.yaml`을 적용합니다. 자동 Sync와 Self-Heal이 활성화되며 자동 Prune은 꺼져 있습니다. 사용하지 않는 해시 ConfigMap은 참조를 확인한 뒤 승인된 절차로 정리합니다.
+
+Tenant 등 배포 대상을 추가하려면 AppProject의 `spec.destinations`에 대상 서버와 네임스페이스를 명시한 항목을 추가합니다. 현재 허용 대상은 `team4`입니다.
+
+## ROSA Fixture 검증
+
+Fixture 릴리스는 v2 Release를 사용해 `release-fixture` 브랜치에 반영합니다. `release-state.yaml`의 `fixture: true`와 Frontend·Backend 모두의 `-fixture` 패키지명이 일치해야 합니다. 기본 검증과 `main` 배포는 Fixture를 거부합니다. `--allow-fixture`를 사용해도 상태 파일과 패키지명이 어긋나면 실패합니다.
+
+1. `release-fixture`의 변경을 `scripts/validate.sh --strict --allow-fixture`로 검증합니다. 승인 후 Argo CD Application에 `argocd/application-fixture.patch.yaml`을 적용합니다. 패치는 `targetRevision`만 변경하며 평상시에는 적용하지 않습니다.
+2. Argo CD의 대상 리비전이 `release-fixture`인지 확인한 뒤 승인된 절차로 Sync하고 Pod의 Fixture 이미지와 서비스 상태를 확인합니다.
+3. 검증이 끝나면 성공 여부와 관계없이 Application의 `targetRevision`을 반드시 `main`으로 되돌립니다. `main` 리비전을 동기화하고 실제 배포 이미지와 서비스 상태를 확인합니다.

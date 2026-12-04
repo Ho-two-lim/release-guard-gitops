@@ -1,0 +1,6 @@
+endpoints:
+  - name: frontend
+    url: http://release-guard-frontend:8080/
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"

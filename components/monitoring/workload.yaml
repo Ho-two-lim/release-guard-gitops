@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: release-guard-monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {}
+  template:
+    spec:
+      containers:
+      - name: monitoring
+        image: release-guard-monitoring
+        ports:
+        - name: service
+          containerPort: 8080
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        securityContext:
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: service
+        env:
+        - name: GATUS_CONFIG_PATH
+          value: /config/config.yaml
+        volumeMounts:
+        - name: config
+          mountPath: /config
+          readOnly: true
+      automountServiceAccountToken: false
+      volumes:
+      - name: config
+        configMap:
+          name: release-guard-monitoring-config
+  strategy:
+    type: Recreate

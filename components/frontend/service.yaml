@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: release-guard-frontend
+spec:
+  selector: {}
+  ports:
+  - name: service
+    port: 8080
+    targetPort: service

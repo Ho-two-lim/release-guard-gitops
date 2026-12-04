@@ -1,0 +1,32 @@
+name: GitOps validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install validation tools
+        run: |
+          scripts/install-validation-tools.sh "$RUNNER_TEMP/gitops-bin"
+          echo "$RUNNER_TEMP/gitops-bin" >> "$GITHUB_PATH"
+          python3.12 -m venv "$RUNNER_TEMP/gitops-venv"
+          "$RUNNER_TEMP/gitops-venv/bin/python" -m pip install -r scripts/requirements.txt
+          echo "$RUNNER_TEMP/gitops-venv/bin" >> "$GITHUB_PATH"
+      - name: Test manifest policies
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Validate manifests
+        run: scripts/validate.sh
