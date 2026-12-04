@@ -21,12 +21,18 @@ Frontend와 PostgREST는 각각 2개 복제본을 순차 교체합니다. 단일
 
 ## 데이터베이스 마이그레이션과 설정 갱신
 
-v2 Release는 `database/migrations/NNNN_이름.sql`을 GitOps의 `components/database/config/`로 복사합니다. SQL 파일을 추가할 때 `components/database/kustomization.yaml`의 ConfigMap 생성기 `files`에도 경로를 추가합니다. Gatus 설정은 `components/monitoring/config/config.yaml`에 복사합니다. ConfigMap 해시가 바뀌면 해당 워크로드가 교체되며, DB 설정을 바꾸면 PostgreSQL Pod가 재시작됩니다. StatefulSet 삭제와 축소 시 PVC를 보존합니다.
+v2 Release는 `database/migrations/NNNN_이름.sql`을 GitOps의 `components/database/config/`로 복사합니다. v2 Release가 `components/database/kustomization.yaml`의 ConfigMap 생성기 `files` 목록도 자동으로 갱신합니다. Gatus 설정은 `components/monitoring/config/config.yaml`에 복사합니다. ConfigMap 해시가 바뀌면 해당 워크로드가 교체되며, DB 설정을 바꾸면 PostgreSQL Pod가 재시작됩니다. StatefulSet 삭제와 축소 시 PVC를 보존합니다.
 
 - `0001_이름.sql`은 빈 DB에 필요한 역할과 스키마의 기준선입니다. 객체 소유자를 지정하고 앱 사용자에게 접근 권한을 `GRANT`로 부여합니다. 적용할 SQL이 아직 없는 경우 설정 디렉터리의 `README.txt`만 유지합니다.
 - `0002_`부터 번호를 건너뛰거나 중복하지 않고 증가시킵니다. 증분은 앞으로만 적용합니다. 이전 앱 버전이 계속 동작하도록 먼저 스키마를 확장하고(expand), 이전 앱으로 되돌릴 필요가 없을 때 제거하거나 제약을 강화합니다(contract).
 - 러너는 advisory lock을 잡은 뒤 번호순으로 실행합니다. SQL과 `public.schema_migrations` 기록은 파일마다 한 트랜잭션에서 커밋됩니다. 적용된 파일의 SHA256이 다르면 오류로 종료하므로 파일을 수정하는 대신 새 번호를 추가합니다. `CREATE INDEX CONCURRENTLY`처럼 트랜잭션 밖에서만 실행할 수 있는 구문, 트랜잭션 제어 구문, psql 메타 명령은 지원하지 않습니다.
-- 목표 동작은 마이그레이션 실패 시 DB가 기동하지 않고 컨테이너 로그에 원인이 남는 것입니다. 고정 이미지에서 훅 실행 순서, DB 계정 생성 시점과 실패 전달은 UNVERIFIED입니다. 로컬에서 `scripts/test-migrations.sh`로 실패 컨테이너의 종료 상태와 로그, SQL 수정 후 재시작 및 데이터 보존을 확인합니다. [PostgreSQL 이미지 시작 훅](https://github.com/sclorg/postgresql-container/blob/master/src/root/usr/bin/run-postgresql)
+- Orchestrator는 고정 Digest 이미지와 임의 UID로 Docker에서 최초 적용, 재시작 시 중복 방지, 증분 적용, 적용 파일 수정 거부, 중간 실패 시 롤백과 재시도를 확인했습니다. 검증에는 bind mount를 사용했습니다. 실제 ConfigMap 볼륨, PVC의 `fsGroup`, Secret 주입은 UNVERIFIED입니다.
+
+### 마이그레이션 실패 복구
+
+1. 운영자가 `oc logs -n team4 release-guard-database-0`으로 실패한 파일과 원인을 확인합니다. 현재 컨테이너 로그에 원인이 없으면 `--previous`로 직전 컨테이너 로그를 확인합니다.
+2. 실패 트랜잭션이 롤백되어 아직 적용되지 않은 파일을 같은 번호로 수정합니다. 적용된 파일은 수정하지 않습니다.
+3. 수정된 SQL을 GitOps에 반영하고 동기화합니다. ConfigMap 해시가 바뀌면 StatefulSet이 DB Pod를 교체합니다. 새 Pod의 로그와 Ready 상태를 확인합니다.
 
 ## 정적 검증
 
@@ -59,4 +65,4 @@ Fixture 릴리스는 v2 Release를 사용해 `release-fixture` 브랜치에 반�
 
 1. `release-fixture`의 변경을 `scripts/validate.sh --strict --allow-fixture`로 검증합니다. 승인 후 Argo CD Application에 `argocd/application-fixture.patch.yaml`을 적용합니다. 패치는 `targetRevision`만 변경하며 평상시에는 적용하지 않습니다.
 2. Argo CD의 대상 리비전이 `release-fixture`인지 확인한 뒤 승인된 절차로 Sync하고 Pod의 Fixture 이미지와 서비스 상태를 확인합니다.
-3. 검증이 끝나면 성공 여부와 관계없이 Application의 `targetRevision`을 반드시 `main`으로 되돌립니다. `main` 리비전을 동기화하고 실제 배포 이미지와 서비스 상태를 확인합니다.
+3. 검증이 끝나면 성공 여부와 관계없이 Application의 `targetRevision`을 반드시 `main`으로 되돌립니다. `argocd app get <이름> -o json`의 `spec.source.targetRevision`이 `main`인지 확인합니다. `main` 리비전을 동기화하고 실제 배포 이미지와 서비스 상태를 확인합니다.

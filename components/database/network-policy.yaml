@@ -4,7 +4,9 @@ metadata:
   name: release-guard-database
 spec:
   podSelector:
-    matchLabels: {}
+    matchLabels:
+      app.kubernetes.io/name: release-guard-database
+      app.kubernetes.io/component: database
   policyTypes:
   - Ingress
   ingress:

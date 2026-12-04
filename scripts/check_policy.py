@@ -9,7 +9,7 @@ import yaml
 
 IMAGE = re.compile(r"[^@\s]+@sha256:([a-f0-9]{64})")
 PLACEHOLDER = "sha256:" + "0" * 64
-OWN_IMAGES = {"release-guard-frontend", "release-guard-backend"}
+OWN_IMAGE_PREFIX = "ghcr.io/ho-two-lim/release-guard-"
 
 
 def declared_placeholders(overlay):
@@ -26,10 +26,13 @@ def fixture_issue(state, overlay, allow_fixture):
     fixture = state.get("fixture")
     if type(fixture) is not bool:
         return "release-state fixture must be a boolean"
-    own_images = [entry for entry in overlay.get("images", []) if entry["name"] in OWN_IMAGES]
-    if len(own_images) != len(OWN_IMAGES) or {entry["name"] for entry in own_images} != OWN_IMAGES:
-        return "overlay must declare each first-party image once"
-    if any(entry["newName"].endswith("-fixture") != fixture for entry in own_images):
+    own_images = [
+        entry["newName"] for entry in overlay.get("images", [])
+        if entry.get("newName", "").startswith(OWN_IMAGE_PREFIX)
+    ]
+    if not own_images:
+        return "overlay must declare first-party image packages"
+    if any(name.endswith("-fixture") != fixture for name in own_images):
         return "first-party fixture image packages must match release-state fixture"
     if fixture and not allow_fixture:
         return "fixture releases require --allow-fixture"

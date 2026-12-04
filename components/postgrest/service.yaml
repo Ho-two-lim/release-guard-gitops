@@ -3,7 +3,9 @@ kind: Service
 metadata:
   name: release-guard-postgrest
 spec:
-  selector: {}
+  selector:
+    app.kubernetes.io/name: release-guard-postgrest
+    app.kubernetes.io/component: postgrest
   ports:
   - name: service
     port: 3000

@@ -3,7 +3,9 @@ kind: Service
 metadata:
   name: release-guard-monitoring
 spec:
-  selector: {}
+  selector:
+    app.kubernetes.io/name: release-guard-monitoring
+    app.kubernetes.io/component: monitoring
   ports:
   - name: service
     port: 8080

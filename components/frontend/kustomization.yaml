@@ -12,4 +12,5 @@ labels:
     app.kubernetes.io/part-of: release-guard
     app.kubernetes.io/name: release-guard-frontend
     app.kubernetes.io/component: frontend
-  includeSelectors: true
+  includeSelectors: false
+  includeTemplates: true

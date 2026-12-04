@@ -7,11 +7,12 @@ import unittest
 
 import yaml
 
-from check_policy import OWN_IMAGES, PLACEHOLDER, application_issue, check, declared_placeholders, fixture_issue
+from check_policy import PLACEHOLDER, application_issue, check, declared_placeholders, fixture_issue
 
 
 SCRIPT = Path(__file__).resolve().with_name("check_policy.py")
 IMAGE_NAME = "example.org/a-new-component"
+OWN_IMAGE_NAMES = ("release-guard-frontend", "release-guard-backend", "release-guard-new-component")
 
 
 def workload(image):
@@ -29,8 +30,8 @@ class PolicyTests(unittest.TestCase):
             )
             for placeholder, fixture in ((True, False), (False, True), (True, True), (False, False)):
                 digest = PLACEHOLDER if placeholder else "sha256:" + "a" * 64
-                images = [{"name": name, "newName": f"example.org/{name}" + ("-fixture" if fixture else "")}
-                          for name in sorted(OWN_IMAGES)]
+                images = [{"name": name, "newName": f"ghcr.io/ho-two-lim/{name}" + ("-fixture" if fixture else "")}
+                          for name in OWN_IMAGE_NAMES]
                 images.append({"name": IMAGE_NAME, "digest": digest})
                 overlay.write_text(yaml.safe_dump({"images": images}))
                 state.write_text(yaml.safe_dump({"fixture": fixture}))
@@ -62,14 +63,15 @@ class PolicyTests(unittest.TestCase):
 
     def test_fixture_packages_must_match_release_state_even_if_allowed(self):
         for fixture in (False, True):
-            for flags in ((False, False), (False, True), (True, False), (True, True)):
+            for flags in ((False, False, False), (False, False, True),
+                          (True, True, False), (True, True, True)):
                 overlay = {"images": [
-                    {"name": name, "newName": f"example.org/{name}" + ("-fixture" if flag else "")}
-                    for name, flag in zip(sorted(OWN_IMAGES), flags)
+                    {"name": name, "newName": f"ghcr.io/ho-two-lim/{name}" + ("-fixture" if flag else "")}
+                    for name, flag in zip(OWN_IMAGE_NAMES, flags)
                 ]}
                 with self.subTest(fixture=fixture, image_flags=flags):
                     issue = fixture_issue({"fixture": fixture}, overlay, allow_fixture=True)
-                    self.assertEqual(issue is None, flags == (fixture, fixture))
+                    self.assertEqual(issue is None, flags == (fixture,) * len(OWN_IMAGE_NAMES))
 
     def test_fixture_patch_may_change_only_revision(self):
         with tempfile.TemporaryDirectory() as directory:

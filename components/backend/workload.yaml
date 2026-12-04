@@ -5,7 +5,9 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels: {}
+    matchLabels:
+      app.kubernetes.io/name: release-guard-backend
+      app.kubernetes.io/component: backend
   template:
     spec:
       containers:

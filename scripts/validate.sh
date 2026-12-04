@@ -34,6 +34,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 rendered="$tmp/rendered.yaml"
 kustomize build deploy/rosa > "$rendered"
+python3 scripts/test_network_matrix.py --rendered "$rendered"
 # CRDs are checked by the repository policy checker.
 schema_status=0
 schema_report=$(

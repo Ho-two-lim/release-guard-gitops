@@ -4,7 +4,9 @@ metadata:
   name: release-guard-monitoring
 spec:
   podSelector:
-    matchLabels: {}
+    matchLabels:
+      app.kubernetes.io/name: release-guard-monitoring
+      app.kubernetes.io/component: monitoring
   policyTypes:
   - Ingress
   ingress: []

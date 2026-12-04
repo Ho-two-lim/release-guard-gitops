@@ -5,7 +5,9 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels: {}
+    matchLabels:
+      app.kubernetes.io/name: release-guard-database
+      app.kubernetes.io/component: database
   template:
     spec:
       containers:
@@ -78,3 +80,4 @@ spec:
   persistentVolumeClaimRetentionPolicy:
     whenDeleted: Retain
     whenScaled: Retain
+  podManagementPolicy: Parallel

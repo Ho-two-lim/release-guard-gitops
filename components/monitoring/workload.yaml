@@ -5,7 +5,9 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels: {}
+    matchLabels:
+      app.kubernetes.io/name: release-guard-monitoring
+      app.kubernetes.io/component: monitoring
   template:
     spec:
       containers:

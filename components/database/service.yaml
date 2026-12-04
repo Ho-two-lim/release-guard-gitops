@@ -3,7 +3,9 @@ kind: Service
 metadata:
   name: release-guard-database
 spec:
-  selector: {}
+  selector:
+    app.kubernetes.io/name: release-guard-database
+    app.kubernetes.io/component: database
   ports:
   - name: service
     port: 5432

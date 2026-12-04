@@ -5,11 +5,14 @@ checks:
     - privileged-container
     - drop-all-capabilities
     - arbitrary-uid
-    - cpu-requests-and-limits
-    - memory-requests-and-limits
+    - unset-cpu-requirements
+    - unset-memory-requirements
+    - cpu-limit-required
+    - memory-request-required
     - no-readiness-probe
     - readiness-port
-    - no-latest-tag
+    - latest-tag
+    - no-latest-with-digest
     - env-var-secret
     - no-secret-manifests
     - dangling-service
@@ -44,20 +47,28 @@ customChecks:
     template: verify-container-capabilities
     params:
       forbiddenCapabilities: [ALL]
-  - name: cpu-requests-and-limits
+  # The built-ins cover CPU requests and memory limits.
+  - name: cpu-limit-required
     template: cpu-requirements
     params:
-      requirementsType: any
+      requirementsType: limit
       upperBoundMillis: 0
-  - name: memory-requests-and-limits
+  - name: memory-request-required
     template: memory-requirements
     params:
-      requirementsType: any
+      requirementsType: request
       upperBoundMB: 0
-  - name: no-latest-tag
-    template: latest-tag
+  # The built-in latest-tag check matches tags at the end of the reference.
+  - name: no-latest-with-digest
+    template: cel-expression
+    scope:
+      objectKinds: [Deployment, StatefulSet]
     params:
-      blockList: [':latest(@|$)', '^[^:]*$', '(.*/[^:]+)$']
+      check: >-
+        [object.spec.template.spec].map(p,
+          (p.containers + (has(p.initContainers) ? p.initContainers : [])).exists(c,
+            has(c.image) && c.image.contains(':latest@'))
+        )[0] ? 'Do not use the latest tag in a digest-pinned image reference.' : ''
   - name: no-secret-manifests
     template: disallowed-api-obj
     params:

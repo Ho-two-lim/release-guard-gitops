@@ -3,7 +3,9 @@ kind: Service
 metadata:
   name: release-guard-frontend
 spec:
-  selector: {}
+  selector:
+    app.kubernetes.io/name: release-guard-frontend
+    app.kubernetes.io/component: frontend
   ports:
   - name: service
     port: 8080

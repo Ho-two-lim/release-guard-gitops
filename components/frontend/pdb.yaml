@@ -5,4 +5,6 @@ metadata:
 spec:
   minAvailable: 1
   selector:
-    matchLabels: {}
+    matchLabels:
+      app.kubernetes.io/name: release-guard-frontend
+      app.kubernetes.io/component: frontend

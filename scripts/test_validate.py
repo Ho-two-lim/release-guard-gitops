@@ -27,7 +27,7 @@ fi
 printf '%s\\n' "$TEST_SCHEMA_REPORT"
 """,
                 "kube-linter": "echo 0.8.3\n",
-                "python3": "echo 'Running policy checker'\n",
+                "python3": "[[ $1 == scripts/test_network_matrix.py ]] && exit 0; echo 'Running policy checker'\n",
             }
             for name, body in tools.items():
                 tool = bin_dir / name

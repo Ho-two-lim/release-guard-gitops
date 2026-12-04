@@ -5,7 +5,7 @@ GitOps 롤백은 장애 릴리스의 배포 설정을 되돌리면서 그 릴리
 ## 장애 릴리스 복원
 
 1. 다음 v2 Release와 작업이 겹치지 않도록 조율합니다. 현재 Argo CD 리비전, 장애 릴리스의 GitOps 커밋 `X`, 복원할 이미지의 GHCR 보존 여부를 확인합니다. 최신 `main`을 기준으로 깨끗한 작업 브랜치를 준비합니다.
-2. `scripts/rollback.sh <GitOps Commit SHA>`를 실행합니다. 스크립트는 `X`가 현재 브랜치 이력에 있고 `release-state.yaml`이 현재 기록과 일치하는지 확인합니다. `git revert --no-commit X`로 배포 설정을 되돌린 뒤 `git checkout X -- deploy/rosa/release-state.yaml`로 장애 릴리스의 상태 파일을 복원하고 로컬 커밋을 만듭니다. 충돌이 발생하면 Git 상태를 확인하고 충돌을 해결한 뒤 같은 방식으로 상태 파일을 보존하거나 작업을 중단합니다.
+2. `scripts/rollback.sh <GitOps Commit SHA>`를 실행합니다. 스크립트는 `origin/main`을 가져와 작업 브랜치에 포함됐는지 확인합니다. `X`가 현재 이력에 있고 상태 파일을 변경한 릴리스 커밋이며 현재 상태가 그 커밋과 일치하는지도 확인합니다. `git revert --no-commit X`로 배포 설정을 되돌린 뒤 `git checkout X -- deploy/rosa/release-state.yaml`로 장애 릴리스의 상태 파일을 복원하고 로컬 커밋을 만듭니다. 충돌이 발생하면 `git revert --abort`로 중단하고 롤백 대상을 확인합니다.
 3. `scripts/validate.sh --strict`를 실행하고, 커밋의 배포 변경과 상태 파일을 검토합니다. 승인된 절차로 Push하고 `main`에 반영합니다. Argo CD의 새 리비전과 `Synced`, `Healthy`, Pod의 이미지 Digest를 확인합니다. 수동 Sync 구성에서는 승인 후 Sync를 실행합니다. [배포 확인 항목](deploy.md#최초-동기화와-배포-확인)
 
 ## 복구 범위와 후속 릴리스

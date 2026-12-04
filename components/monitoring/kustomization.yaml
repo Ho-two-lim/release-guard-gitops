@@ -13,4 +13,5 @@ labels:
     app.kubernetes.io/part-of: release-guard
     app.kubernetes.io/name: release-guard-monitoring
     app.kubernetes.io/component: monitoring
-  includeSelectors: true
+  includeSelectors: false
+  includeTemplates: true

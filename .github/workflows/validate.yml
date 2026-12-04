@@ -19,6 +19,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Install validation tools
         run: |
           scripts/install-validation-tools.sh "$RUNNER_TEMP/gitops-bin"
@@ -28,5 +29,22 @@ jobs:
           echo "$RUNNER_TEMP/gitops-venv/bin" >> "$GITHUB_PATH"
       - name: Test manifest policies
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Test network matrix
+        run: python3 scripts/test_network_matrix.py
       - name: Validate manifests
         run: scripts/validate.sh
+      - name: Filter database changes
+        id: database
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BASE_SHA" HEAD -- components/database/ scripts/test-migrations.sh; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Test PostgreSQL migrations
+        if: steps.database.outputs.changed == 'true'
+        run: scripts/test-migrations.sh

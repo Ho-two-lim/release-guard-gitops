@@ -4,7 +4,9 @@ metadata:
   name: release-guard-frontend
 spec:
   podSelector:
-    matchLabels: {}
+    matchLabels:
+      app.kubernetes.io/name: release-guard-frontend
+      app.kubernetes.io/component: frontend
   policyTypes:
   - Ingress
   ingress:
