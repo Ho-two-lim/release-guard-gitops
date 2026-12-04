@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: release-guard-postgrest
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: release-guard-postgrest
+      app.kubernetes.io/component: postgrest
+  template:
+    spec:
+      containers:
+      - name: postgrest
+        image: release-guard-postgrest
+        ports:
+        - name: service
+          containerPort: 3000
+        - name: admin
+          containerPort: 3001
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        securityContext:
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: admin
+        env:
+        - name: PGRST_DB_URI
+          valueFrom:
+            secretKeyRef:
+              name: release-guard-postgrest
+              key: PGRST_DB_URI
+        - name: PGRST_DB_SCHEMAS
+          value: public
+        - name: PGRST_DB_ANON_ROLE
+          value: web_anon
+        - name: PGRST_ADMIN_SERVER_PORT
+          value: '3001'
+      automountServiceAccountToken: false
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1

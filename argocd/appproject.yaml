@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: release-guard
+  namespace: team4
+spec:
+  sourceRepos:
+    - https://github.com/Ho-two-lim/release-guard-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: team4
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: Service}
+    - {group: "", kind: ServiceAccount}
+    - {group: apps, kind: Deployment}
+    - {group: apps, kind: StatefulSet}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
+    - {group: policy, kind: PodDisruptionBudget}
+    - {group: route.openshift.io, kind: Route}

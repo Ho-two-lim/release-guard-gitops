@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: release-guard
+  namespace: team4
+spec:
+  project: release-guard
+  source:
+    repoURL: https://github.com/Ho-two-lim/release-guard-gitops.git
+    targetRevision: main
+    path: deploy/rosa
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: team4
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false
+      - ServerSideApply=true
+      - PruneLast=true

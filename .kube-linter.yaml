@@ -1,0 +1,87 @@
+checks:
+  doNotAutoAddDefaults: true
+  include:
+    - privilege-escalation-container
+    - privileged-container
+    - drop-all-capabilities
+    - arbitrary-uid
+    - unset-cpu-requirements
+    - unset-memory-requirements
+    - cpu-limit-required
+    - memory-request-required
+    - no-readiness-probe
+    - readiness-port
+    - latest-tag
+    - no-latest-with-digest
+    - env-var-secret
+    - no-secret-manifests
+    - dangling-service
+    - dangling-networkpolicy
+    - dangling-networkpolicypeer-podselector
+    - mismatching-selector
+    - rolling-update-availability
+  # run-as-non-root는 고정 양수 UID도 요구합니다. OpenShift가 UID를 할당하므로
+  # arbitrary-uid로 runAsNonRoot와 runAsUser 미지정을 확인합니다.
+  # read-secret-from-env-var 및 env-value-from은 외부 Secret의 secretKeyRef 사용과 맞지 않습니다.
+  exclude:
+    - run-as-non-root
+    - read-secret-from-env-var
+    - env-value-from
+
+customChecks:
+  - name: arbitrary-uid
+    template: cel-expression
+    scope:
+      objectKinds: [Deployment, StatefulSet]
+    params:
+      check: >-
+        [object.spec.template.spec].map(p,
+          (has(p.securityContext) && has(p.securityContext.runAsUser)) ||
+          (p.containers + (has(p.initContainers) ? p.initContainers : [])).exists(c,
+            !has(c.securityContext) || has(c.securityContext.runAsUser) ||
+            !has(c.securityContext.runAsNonRoot) || !c.securityContext.runAsNonRoot ||
+            !has(c.securityContext.seccompProfile) ||
+            c.securityContext.seccompProfile.type != 'RuntimeDefault')
+        )[0] ? 'Require runAsNonRoot and RuntimeDefault, and omit runAsUser.' : ''
+  - name: drop-all-capabilities
+    template: verify-container-capabilities
+    params:
+      forbiddenCapabilities: [ALL]
+  # The built-ins cover CPU requests and memory limits.
+  - name: cpu-limit-required
+    template: cpu-requirements
+    params:
+      requirementsType: limit
+      upperBoundMillis: 0
+  - name: memory-request-required
+    template: memory-requirements
+    params:
+      requirementsType: request
+      upperBoundMB: 0
+  # The built-in latest-tag check matches tags at the end of the reference.
+  - name: no-latest-with-digest
+    template: cel-expression
+    scope:
+      objectKinds: [Deployment, StatefulSet]
+    params:
+      check: >-
+        [object.spec.template.spec].map(p,
+          (p.containers + (has(p.initContainers) ? p.initContainers : [])).exists(c,
+            has(c.image) && c.image.contains(':latest@'))
+        )[0] ? 'Do not use the latest tag in a digest-pinned image reference.' : ''
+  - name: no-secret-manifests
+    template: disallowed-api-obj
+    params:
+      kind: '^Secret$'
+  - name: rolling-update-availability
+    template: cel-expression
+    scope:
+      objectKinds: [Deployment]
+    params:
+      check: >-
+        (!has(object.spec.strategy) || !has(object.spec.strategy.type) ||
+        object.spec.strategy.type == 'RollingUpdate') &&
+        (!has(object.spec.strategy.rollingUpdate) ||
+        !has(object.spec.strategy.rollingUpdate.maxUnavailable) ||
+        !(object.spec.strategy.rollingUpdate.maxUnavailable in [0, '0%']))
+        ? 'Require maxUnavailable: 0 for rolling Deployments.' : ''
