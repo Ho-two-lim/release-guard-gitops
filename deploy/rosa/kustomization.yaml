@@ -7,20 +7,20 @@ resources:
 - ../../components/database
 - ../../components/postgrest
 - ../../components/monitoring
-images:
-- name: release-guard-frontend
-  newName: ghcr.io/ho-two-lim/release-guard-frontend
-  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
-- name: release-guard-backend
-  newName: ghcr.io/ho-two-lim/release-guard-backend
-  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
-- name: release-guard-database
-  newName: quay.io/sclorg/postgresql-16-c9s
-  digest: sha256:e8f74f91c4c4502c3311036ba9ab1efdf0739a0a707a6d8c63b1f0dbec3b4f1b
 # Digest 기준, Tag 미확인
-- name: release-guard-postgrest
-  newName: ghcr.io/postgrest/postgrest
-  digest: sha256:5ce030c153500fe90ba157da4da8ba99ab51d3bc7b95e071bd0b544b67a632f7
-- name: release-guard-monitoring
+images:
+- digest: sha256:a118f45525407437b60ac6f68c1137b45bf8a7fd11655136429e43ef85e1de45
+  name: release-guard-backend
+  newName: ghcr.io/ho-two-lim/release-guard-backend-fixture
+- digest: sha256:e8f74f91c4c4502c3311036ba9ab1efdf0739a0a707a6d8c63b1f0dbec3b4f1b
+  name: release-guard-database
+  newName: quay.io/sclorg/postgresql-16-c9s
+- digest: sha256:1322dc8fb69a8ab2896a9dfdfbc128b5face6b56e015ef2f5e77b00d0c50b806
+  name: release-guard-frontend
+  newName: ghcr.io/ho-two-lim/release-guard-frontend-fixture
+- digest: sha256:4dfe1e0bef060df1b1e7f193ad9a89010d9e1c0fda7f673891c73d65f1312a5b
+  name: release-guard-monitoring
   newName: ghcr.io/twin/gatus
-  digest: sha256:4dfe1e0bef060df1b1e7f193ad9a89010d9e1c0fda7f673891c73d65f1312a5b
+- digest: sha256:5ce030c153500fe90ba157da4da8ba99ab51d3bc7b95e071bd0b544b67a632f7
+  name: release-guard-postgrest
+  newName: ghcr.io/postgrest/postgrest
