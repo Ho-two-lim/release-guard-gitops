@@ -3,6 +3,9 @@ kind: Application
 metadata:
   name: release-guard
   namespace: team4
+  annotations:
+    # Server-Side Apply 리소스(StatefulSet volumeClaimTemplates 등)의 기본값 차이를 서버 기준으로 비교합니다.
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
 spec:
   project: release-guard
   source:
@@ -12,6 +15,12 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: team4
+  # OpenShift가 ServiceAccount에 자동 추가하는 dockercfg Pull Secret만 비교에서 제외합니다.
+  ignoreDifferences:
+    - group: ""
+      kind: ServiceAccount
+      jqPathExpressions:
+        - '.imagePullSecrets[]? | select(.name | test("-dockercfg-"))'
   syncPolicy:
     syncOptions:
       - CreateNamespace=false
