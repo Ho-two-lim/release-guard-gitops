@@ -5,14 +5,14 @@ resources:
 - service.yaml
 - network-policy.yaml
 configMapGenerator:
-- name: release-guard-database-config
-  files:
+- files:
   - config/README.txt
   - run-migrations.sh
+  - config/0001_initial_schema.sql
+  name: release-guard-database-config
 labels:
-- pairs:
-    app.kubernetes.io/part-of: release-guard
-    app.kubernetes.io/name: release-guard-database
+- includeTemplates: true
+  pairs:
     app.kubernetes.io/component: database
-  includeSelectors: false
-  includeTemplates: true
+    app.kubernetes.io/name: release-guard-database
+    app.kubernetes.io/part-of: release-guard

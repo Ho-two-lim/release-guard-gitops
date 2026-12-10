@@ -9,13 +9,13 @@ resources:
 - ../../components/monitoring
 # Digest 기준, Tag 미확인
 images:
-- digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+- digest: sha256:22e47fd4d4c5640ff69aa4fd848453a31515178ac554c8c025210ad083b5b5ac
   name: release-guard-backend
   newName: ghcr.io/ho-two-lim/release-guard-backend
 - digest: sha256:e8f74f91c4c4502c3311036ba9ab1efdf0739a0a707a6d8c63b1f0dbec3b4f1b
   name: release-guard-database
   newName: quay.io/sclorg/postgresql-16-c9s
-- digest: sha256:9bafe0cefa1722cf1a6270d3a7024885c208782d9933d2b13366fcc0a5047bc8
+- digest: sha256:a6db53022aa47244e8789f75623350b10ee4cce3fa455369578d744411b23ad9
   name: release-guard-frontend
   newName: ghcr.io/ho-two-lim/release-guard-frontend
 - digest: sha256:4dfe1e0bef060df1b1e7f193ad9a89010d9e1c0fda7f673891c73d65f1312a5b
