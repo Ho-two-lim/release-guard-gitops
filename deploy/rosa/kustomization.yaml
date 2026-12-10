@@ -7,6 +7,18 @@ resources:
 - ../../components/database
 - ../../components/postgrest
 - ../../components/monitoring
+# Manager가 만드는 Probe와 관리 앱 Pod는 Backend와 같은 이미지를 씁니다(RG_IMAGE). Digest 갱신을 따라가도록 복사합니다.
+replacements:
+- source:
+    kind: Deployment
+    name: release-guard-backend
+    fieldPath: spec.template.spec.containers.[name=backend].image
+  targets:
+  - select:
+      kind: Deployment
+      name: release-guard-backend
+    fieldPaths:
+    - spec.template.spec.containers.[name=backend].env.[name=RG_IMAGE].value
 # Digest 기준, Tag 미확인
 images:
 - digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

@@ -2,6 +2,9 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: release-guard-backend
+  annotations:
+    # RG_IMAGE_PULL_SECRET은 Secret 이름이며 값이 아닙니다. 이름 패턴 때문에 오탐합니다.
+    ignore-check.kube-linter.io/env-var-secret: RG_IMAGE_PULL_SECRET is a Secret name, not a secret value.
 spec:
   replicas: 1
   selector:
@@ -35,7 +38,46 @@ spec:
           httpGet:
             path: /healthz
             port: service
-      automountServiceAccountToken: false
+        env:
+        - name: MODE
+          value: manager
+        - name: NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: RG_PREFIX
+          value: rg-v2-
+        - name: RG_LABEL
+          value: releaseguard-v2
+        - name: RG_BUILT
+          value: '1'
+        # Backend 컨테이너 이미지와 같은 값입니다. deploy/rosa의 replacements가 Digest까지 채웁니다.
+        - name: RG_IMAGE
+          value: release-guard-backend
+        - name: RG_IMAGE_PULL_SECRET
+          value: ghcr-pull
+        - name: RG_POSTGREST_URL
+          value: http://release-guard-postgrest:3000
+        # 공개 Route에서는 admin을 권장합니다. 팀 합의 후 확정합니다.
+        - name: RG_AUTH_MODE
+          value: admin
+        - name: RG_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: rg-v2-auth
+              key: token
+        - name: RG_PROBE_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: rg-v2-probe-auth
+              key: token
+        - name: RG_JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: rg-v2-jwt-auth
+              key: secret
+      # Manager가 Kubernetes API로 앱 Deployment와 NetworkPolicy를 관리합니다.
+      automountServiceAccountToken: true
       serviceAccountName: release-guard-backend
   strategy:
     type: Recreate
