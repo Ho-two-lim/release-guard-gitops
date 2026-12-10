@@ -44,9 +44,12 @@ spec:
               name: release-guard-postgrest
               key: PGRST_DB_URI
         - name: PGRST_DB_SCHEMAS
-          value: public
-        - name: PGRST_DB_ANON_ROLE
-          value: web_anon
+          value: api
+        - name: PGRST_JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: rg-v2-jwt-auth
+              key: secret
         - name: PGRST_ADMIN_SERVER_PORT
           value: '3001'
       automountServiceAccountToken: false

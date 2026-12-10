@@ -1,0 +1,56 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: release-guard-backend
+rules:
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  verbs:
+  - get
+  - list
+  - create
+  - delete
+  - patch
+- apiGroups:
+  - ''
+  resources:
+  - services
+  verbs:
+  - get
+  - create
+  - delete
+- apiGroups:
+  - ''
+  resources:
+  - pods
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - networking.k8s.io
+  resources:
+  - networkpolicies
+  resourceNames:
+  - rg-v2-profile-public
+  - rg-v2-profile-partner
+  - rg-v2-profile-internal
+  - rg-v2-profile-privileged
+  - rg-v2-profile-development
+  - rg-v2-profile-monitoring
+  verbs:
+  - get
+# monitoring 프로파일 정책은 읽기만 허용합니다.
+- apiGroups:
+  - networking.k8s.io
+  resources:
+  - networkpolicies
+  resourceNames:
+  - rg-v2-profile-public
+  - rg-v2-profile-partner
+  - rg-v2-profile-internal
+  - rg-v2-profile-privileged
+  - rg-v2-profile-development
+  verbs:
+  - patch

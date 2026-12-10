@@ -15,8 +15,10 @@ Frontend와 PostgREST는 각각 2개 복제본을 순차 교체합니다. 단일
 
 ## 서비스 계약과 운영 가정
 
-- Backend는 8080의 `/healthz`를 Readiness로 사용합니다. 실제 Backend의 상태 확인 경로와 DB·PostgREST 접속 주소 등 설정 계약은 미확정입니다.
-- Frontend는 8080의 `/`를 제공하며 내부 API 호출을 프록시한다고 가정합니다. PostgREST는 3000에서 수신하며 `public` 스키마와 `web_anon` 역할을 가정합니다. 관리 포트 3001의 `/ready`를 Readiness로 사용하며 해당 포트는 Service에 포함하지 않습니다. 고정 이미지의 `PGRST_ADMIN_SERVER_PORT` 및 `/ready` 지원은 UNVERIFIED입니다.
+- Backend는 8080의 `/healthz`를 Readiness로 사용합니다. 이 경로는 HTTP 프로세스 응답만 확인하며 DB와 검사 엔진 상태는 보장하지 않습니다. 환경변수와 Secret 참조, Role과 RoleBinding은 v2 `team-docs/spec/deployment.md`와 `team-docs/parts/backend.md`의 요구사항을 따릅니다. `RG_AUTH_MODE`는 문서 권장값 `admin`으로 두었으며 팀 합의 후 확정합니다. `RG_IMAGE`는 `deploy/rosa`의 `replacements`가 Backend 이미지 Digest와 같은 값으로 채웁니다.
+- Backend ServiceAccount 토큰을 활성화하고 `team4` 안의 Role로 Deployment, Service, Pod, `rg-v2-profile-*` NetworkPolicy를 관리합니다. Role과 RoleBinding을 Argo CD가 동기화하도록 AppProject `namespaceResourceWhitelist`에 추가했으므로, 변경된 `argocd/appproject.yaml`을 클러스터에 적용하는 승인이 별도로 필요합니다.
+- Backend의 Egress는 제한하지 않습니다(Ingress 정책만 있음). Backend가 만드는 앱의 Egress는 `rg-v2-profile-*` 정책이 제한합니다.
+- Frontend는 8080의 `/`를 제공하며 내부 API 호출을 프록시한다고 가정합니다. PostgREST는 3000에서 수신하며 `api` 스키마를 노출하고 `rg-v2-jwt-auth`의 비밀키로 JWT를 검증합니다. `web_anon` 익명 역할은 쓰지 않습니다. 관리 포트 3001의 `/ready`를 Readiness로 사용하며 해당 포트는 Service에 포함하지 않습니다. 고정 이미지의 `PGRST_ADMIN_SERVER_PORT` 및 `/ready` 지원은 UNVERIFIED입니다.
 - NetworkPolicy는 Ingress 기준으로 같은 네임스페이스의 지정 컴포넌트와 `policy-group.network.openshift.io/ingress: ""` 레이블이 붙은 네임스페이스의 Router가 Frontend에 접근하도록 허용합니다. 외부 연계 및 DNS 목적지가 확정되면 Egress 계약도 검토합니다.
 
 ## 데이터베이스 마이그레이션과 설정 갱신
@@ -53,6 +55,15 @@ GitOps CI는 옵션 없이 검사합니다. v2의 Fixture 릴리스는 `release-
 
 1. Argo CD 인스턴스 확인 후 `argocd/`의 `metadata.namespace`를 실제 인스턴스에 맞게 변경합니다. 현재 값은 `team4`입니다. 인스턴스가 `team4` 밖에 있으면 AppProject는 제어 평면 네임스페이스에 둡니다. Application을 `team4`에 두려면 인스턴스에 해당 네임스페이스를 허용하고 AppProject의 `spec.sourceNamespaces`에 `team4`를 추가합니다. 대상 네임스페이스 `team4`의 존재, 기본 StorageClass, Argo CD의 비공개 Git 저장소 접근 권한을 확인합니다.
 2. Secret 등록, 기준선 및 증분 SQL 준비, Frontend 및 Backend 실사용 Digest 반영을 확인합니다. [Secret 이름과 키](secrets.md)
+
+   Backend와 PostgREST 변경 반영 순서는 다음과 같습니다. PostgREST는 `api` 스키마와 `rg_authenticator` 역할이 있어야 기동하므로 순서를 지킵니다.
+   1. 이 변경을 `main`에 병합하기 전에 Application의 자동 Sync가 꺼져 있는지 확인합니다. 켜져 있으면 병합 즉시 PostgREST가 전환되어 DB 준비를 앞지르므로 먼저 수동 Sync로 되돌립니다.
+   2. Secret 3종(`rg-v2-auth`, `rg-v2-probe-auth`, `rg-v2-jwt-auth`)을 등록합니다.
+   3. `0001` 마이그레이션이 적용된 DB를 확인하고 `rg_authenticator` 비밀번호를 등록한 뒤 `release-guard-postgrest`의 `PGRST_DB_URI`를 맞춥니다.
+   4. 변경된 AppProject를 적용합니다.
+   5. Backend와 PostgREST를 동기화합니다. 기존 PostgREST 설정(`public`, `web_anon`)과 호환되지 않으므로 DB 준비 전에 PostgREST만 먼저 동기화하지 않습니다.
+   6. v2 `backend/generate.py`가 만드는 `team-testbed.json`(기본 Egress 거부, `rg-v2-profile-*` 정책 6개, 업무 서비스와 샘플 앱)을 담당자와 확인한 뒤 최초 1회 적용합니다. Argo CD 지속 Sync 대상에 넣지 않습니다. 이 단계가 없으면 Backend가 관리할 정책이 없어 검사가 동작하지 않습니다.
+   7. Backend 확인은 `/healthz`만으로 끝내지 않습니다. 인증된 `/api/state`에서 `fresh`, `pending`, `worker_error`와 실제 검사 결과(PASS, FAIL, UNKNOWN)를 확인합니다.
 3. 승인 후 AppProject와 Application을 등록하고 첫 Sync를 수동으로 실행합니다. Argo CD에서 대상 Git 커밋과 `Synced`, `Healthy`를 확인합니다.
 4. Frontend와 PostgREST의 Ready 복제본이 각각 2개인지 확인합니다. Backend, PostgreSQL, Gatus는 각각 1개입니다. PVC의 `Bound` 상태, HTTPS Route와 HTTP 리디렉션, 내부 연결, Gatus 대상 응답을 확인합니다. Router의 실제 유입 경로와 Ingress 네임스페이스 레이블이 Frontend NetworkPolicy와 맞는지 확인합니다.
 5. 최초 Sync 검증 후 승인받아 `application-autosync.patch.yaml`을 적용합니다. 자동 Sync와 Self-Heal이 활성화되며 자동 Prune은 꺼져 있습니다. 사용하지 않는 해시 ConfigMap은 참조를 확인한 뒤 승인된 절차로 정리합니다.
