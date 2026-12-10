@@ -16,7 +16,9 @@ Frontend와 PostgREST는 각각 2개 복제본을 순차 교체합니다. 단일
 ## 서비스 계약과 운영 가정
 
 - Backend는 8080의 `/healthz`를 Readiness로 사용합니다. 이 경로는 HTTP 프로세스 응답만 확인하며 DB와 검사 엔진 상태는 보장하지 않습니다. 환경변수와 Secret 참조, Role과 RoleBinding은 v2 `team-docs/spec/deployment.md`와 `team-docs/parts/backend.md`의 요구사항을 따릅니다. `RG_AUTH_MODE`는 문서 권장값 `admin`으로 두었으며 팀 합의 후 확정합니다. `RG_IMAGE`는 `deploy/rosa`의 `replacements`가 Backend 이미지 Digest와 같은 값으로 채웁니다.
-- Backend ServiceAccount 토큰을 활성화하고 `team4` 안의 Role로 Deployment, Service, Pod, `rg-v2-profile-*` NetworkPolicy를 관리합니다. Role과 RoleBinding을 Argo CD가 동기화하도록 AppProject `namespaceResourceWhitelist`에 추가했으므로, 변경된 `argocd/appproject.yaml`을 클러스터에 적용하는 승인이 별도로 필요합니다.
+- Backend ServiceAccount 토큰을 활성화합니다. Backend가 만드는 테스트 앱과 `rg-v2-profile-*` NetworkPolicy는 `team4`와 분리한 네임스페이스 `team4-rg-test`에 둡니다. Backend의 `NAMESPACE`가 이 값을 가리키며, Backend는 `team4`에서 Deployment와 Service를 만들 권한이 없습니다.
+- 테스트 네임스페이스의 Role과 RoleBinding은 `deploy/testbed/`에 있습니다. Argo CD 관리 범위(`team4`) 밖이므로 사용자가 `oc apply -n team4-rg-test -f deploy/testbed/`로 한 번 적용합니다. RoleBinding의 주체는 `team4`의 ServiceAccount `release-guard-backend`입니다.
+- 테스트 네임스페이스에는 Secret `ghcr-pull`(`team4`에서 복사)과 `rg-v2-customer-auth`(`customer-db`의 비밀번호, 키 `password`)를 등록합니다. 값은 Git에 남기지 않습니다.
 - Backend의 Egress는 제한하지 않습니다(Ingress 정책만 있음). Backend가 만드는 앱의 Egress는 `rg-v2-profile-*` 정책이 제한합니다.
 - Frontend는 8080의 `/`를 제공하며 내부 API 호출을 프록시한다고 가정합니다. PostgREST는 3000에서 수신하며 `api` 스키마를 노출하고 `rg-v2-jwt-auth`의 비밀키로 JWT를 검증합니다. `web_anon` 익명 역할은 쓰지 않습니다. 관리 포트 3001의 `/ready`를 Readiness로 사용하며 해당 포트는 Service에 포함하지 않습니다. 고정 이미지의 `PGRST_ADMIN_SERVER_PORT` 및 `/ready` 지원은 UNVERIFIED입니다.
 - NetworkPolicy는 Ingress 기준으로 같은 네임스페이스의 지정 컴포넌트와 `policy-group.network.openshift.io/ingress: ""` 레이블이 붙은 네임스페이스의 Router가 Frontend에 접근하도록 허용합니다. 외부 연계 및 DNS 목적지가 확정되면 Egress 계약도 검토합니다.
