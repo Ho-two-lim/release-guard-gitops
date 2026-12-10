@@ -41,10 +41,10 @@ spec:
         env:
         - name: MODE
           value: manager
+        # Manager가 앱을 만들고 관리하는 네임스페이스입니다. Backend 자신의 team4와 분리했습니다.
+        # Role과 RoleBinding은 deploy/testbed/에 있으며 해당 네임스페이스에 직접 적용합니다.
         - name: NAMESPACE
-          valueFrom:
-            fieldRef:
-              fieldPath: metadata.namespace
+          value: team4-rg-test
         - name: RG_PREFIX
           value: rg-v2-
         - name: RG_LABEL
