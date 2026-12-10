@@ -9,6 +9,7 @@
 | `rg-v2-auth` | `token` | Backend 관리 API 인증(`RG_TOKEN`). 32자 이상입니다. |
 | `rg-v2-probe-auth` | `token` | Backend의 Probe 호출 인증(`RG_PROBE_TOKEN`). 32자 이상입니다. |
 | `rg-v2-customer-auth` | `password` | 테스트 네임스페이스 `team4-rg-test`의 `customer-db` 비밀번호입니다. `team4`가 아니라 `team4-rg-test`에 등록합니다. |
+| `rg-v2-probe-auth`(`team4-rg-test`) | `token` | 테스트 네임스페이스의 앱 Probe 컨테이너가 읽습니다. `team4`의 같은 이름 Secret을 복사하며 값이 같아야 합니다. |
 | `rg-v2-jwt-auth` | `secret` | Backend의 JWT 서명(`RG_JWT_SECRET`)과 PostgREST의 JWT 검증(`PGRST_JWT_SECRET`)에 같은 값을 씁니다. 32자 이상입니다. |
 | `ghcr-pull` | `.dockerconfigjson` | Frontend와 Backend ServiceAccount를 통한 GHCR 이미지 Pull |
 
