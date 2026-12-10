@@ -23,6 +23,22 @@ def workload(image):
 
 
 class PolicyTests(unittest.TestCase):
+    def test_backend_image_env_must_not_overwrite_pull_secret(self):
+        image = "ghcr.io/ho-two-lim/release-guard-backend@sha256:" + "a" * 64
+        good = workload(image)
+        good["spec"]["template"]["spec"]["containers"][0]["env"] = [
+            {"name": "RG_IMAGE", "value": image},
+            {"name": "RG_IMAGE_PULL_SECRET", "value": "ghcr-pull"},
+        ]
+        self.assertEqual([], list(check(good, set(), True)))
+        bad = workload(image)
+        bad["spec"]["template"]["spec"]["containers"][0]["env"] = [
+            {"name": "RG_IMAGE", "value": image},
+            {"name": "RG_IMAGE_PULL_SECRET", "value": image},
+        ]
+        messages = [message for _, message in check(bad, set(), True)]
+        self.assertTrue(any("RG_IMAGE_PULL_SECRET" in message for message in messages))
+
     def test_validation_modes(self):
         with tempfile.TemporaryDirectory() as directory:
             overlay, state, manifest = (
