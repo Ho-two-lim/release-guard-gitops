@@ -64,6 +64,11 @@ def check(resource, placeholders, strict):
         pod = spec["template"]["spec"]
         for container in pod["containers"] + pod.get("initContainers", []):
             image = container.get("image", "")
+            env = {item.get("name"): item.get("value") for item in container.get("env", [])}
+            if "RG_IMAGE" in env and env["RG_IMAGE"] != image:
+                yield "error", "RG_IMAGE must equal the container image"
+            if any(mark in (env.get("RG_IMAGE_PULL_SECRET") or "") for mark in ("@", "/", ":")):
+                yield "error", "RG_IMAGE_PULL_SECRET must be a Secret name, not an image reference"
             if not IMAGE.fullmatch(image):
                 yield "error", "image must use a sha256 digest"
             elif image.endswith(f"@{PLACEHOLDER}"):
