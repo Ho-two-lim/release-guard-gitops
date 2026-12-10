@@ -1,6 +1,6 @@
 # ROSA 배포와 검증
 
-Argo CD는 `release-guard-gitops`의 `main`에 있는 `deploy/rosa`를 읽어 `team4`에 배포합니다. GitHub Actions는 이미지와 설정을 GitOps 저장소에 반영합니다. `release-state.yaml`의 `sourceCommit`은 마지막 정상 반영 릴리스의 소스 커밋입니다. `fixture`는 테스트 이미지 반영 여부를 나타냅니다. 두 값은 Release에서 갱신하는 메타데이터입니다.
+Argo CD는 `release-guard-gitops`의 `main`에 있는 `deploy/rosa`를 읽어 `team4`에 배포합니다. GitHub Actions는 이미지와 설정을 GitOps 저장소에 반영합니다. `release-state.yaml`의 `sourceCommit`은 마지막 정상 반영 릴리스의 소스 커밋입니다. 이 갱신은 v2 Release 워크플로(`github-actions[bot]`)가 `main`에 직접 Push하며 2026-12-07 Release에서 동작을 확인했습니다. `fixture`는 테스트 이미지 반영 여부를 나타냅니다. 두 값은 Release에서 갱신하는 메타데이터입니다.
 
 ## 이미지 선택과 검증 상태
 
@@ -72,6 +72,22 @@ GitOps CI는 옵션 없이 검사합니다. v2의 Fixture 릴리스는 `release-
 5. 최초 Sync 검증 후 승인받아 `application-autosync.patch.yaml`을 적용합니다. 자동 Sync와 Self-Heal이 활성화되며 자동 Prune은 꺼져 있습니다. 사용하지 않는 해시 ConfigMap은 참조를 확인한 뒤 승인된 절차로 정리합니다.
 
 Tenant 등 배포 대상을 추가하려면 AppProject의 `spec.destinations`에 대상 서버와 네임스페이스를 명시한 항목을 추가합니다. 현재 허용 대상은 `team4`입니다.
+
+## 테스트 앱 생성과 정리
+
+테스트 앱(Deployment 13, Service 13, NetworkPolicy 7)은 Backend가 실행 중에 바꾸므로 Argo CD에 등록하지 않고 `team4-rg-test`에 직접 적용합니다. 모든 명령은 사용자 승인 후 운영자가 실행합니다.
+
+1. 네임스페이스 `team4-rg-test`를 만들고 `deploy/testbed/`의 Role과 RoleBinding을 적용합니다: `oc apply -n team4-rg-test -f deploy/testbed/`
+2. Secret을 등록합니다. 값은 출력하거나 Git에 남기지 않습니다.
+   - `ghcr-pull`과 `rg-v2-probe-auth`: `team4`의 같은 이름 Secret을 복사합니다. `rg-v2-probe-auth`는 Backend의 `RG_PROBE_TOKEN`과 값이 같아야 합니다.
+   - `rg-v2-customer-auth`: 키 `password`에 새 무작위 값을 등록합니다.
+3. v2 `backend/generate.py`를 다음 환경변수로 실행해 `team-testbed.json`을 만듭니다. 이미지는 모두 Digest로 고정하고 `latest`가 없는지 확인합니다.
+   - `NAMESPACE=team4-rg-test`, `RG_BUILT=1`, `RG_AUTH_MODE=admin`, `RG_IMAGE_PULL_SECRET=ghcr-pull`
+   - `RG_IMAGE`: Backend 이미지 Digest(`deploy/rosa/kustomization.yaml`의 값과 동일)
+   - `RG_PG_IMAGE`: PostgreSQL 이미지 Digest(기본값이 `latest`이므로 반드시 지정)
+4. `oc apply -n team4-rg-test -f team-testbed.json --dry-run=server`로 확인한 뒤 같은 명령에서 `--dry-run`을 빼고 적용합니다.
+5. Pod가 모두 Ready인지 확인하고 Backend `/api/state`에서 앱 6개와 검사 36개 경로의 결과를 확인합니다.
+6. 정리: `oc delete deploy,svc,networkpolicy -n team4-rg-test -l app.kubernetes.io/part-of=releaseguard-v2`. 되돌리려면 3단계와 4단계를 다시 실행합니다.
 
 ## ROSA Fixture 검증
 
